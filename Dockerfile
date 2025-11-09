@@ -1,4 +1,4 @@
-FROM golang:1.21-alpine AS builder
+FROM golang:1.23-alpine AS builder
 
 WORKDIR /app
 
@@ -18,10 +18,17 @@ FROM alpine:latest
 # Install ca-certificates for HTTPS requests (needed for BAI validator)
 RUN apk --no-cache add ca-certificates
 
-WORKDIR /root/
+# Create non-root user and group
+RUN addgroup -S proofs && adduser -S -G proofs proofs
 
-# Copy the binary from builder
-COPY --from=builder /app/proofs .
+WORKDIR /home/proofs
+
+# Copy the binary from builder and set ownership
+COPY --from=builder /app/proofs ./proofs
+RUN chown proofs:proofs ./proofs
+
+# Switch to non-root user
+USER proofs
 
 # Expose default port
 EXPOSE 8080

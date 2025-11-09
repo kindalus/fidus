@@ -344,8 +344,11 @@ RUN go build -o proofs
 
 FROM alpine:latest
 RUN apk --no-cache add ca-certificates
-WORKDIR /root/
-COPY --from=builder /app/proofs .
+RUN addgroup -S proofs && adduser -S -G proofs proofs
+WORKDIR /home/proofs
+COPY --from=builder /app/proofs ./proofs
+RUN chown proofs:proofs ./proofs
+USER proofs
 EXPOSE 8080
 CMD ["./proofs", "--server", "--port", "8080"]
 ```
