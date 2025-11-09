@@ -1,0 +1,22 @@
+# Binaries
+proofs
+*.exe
+
+# Testing files
+test_*.go
+
+# Git
+.git
+.gitignore
+
+# Documentation
+README.md
+
+# Temporary files
+*.tmp
+*.pdf
+/tmp
+
+# Development
+.vscode
+.idea
