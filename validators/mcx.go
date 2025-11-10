@@ -5,8 +5,8 @@ import (
 	"regexp"
 	"strings"
 
-	"proofs/models"
-	"proofs/utils"
+	"fidus/models"
+	"fidus/utils"
 )
 
 // MCXValidator validates MULTICAIXA Express documents
@@ -49,9 +49,16 @@ func (v *MCXValidator) Validate(ctx context.Context, pdfPath string) models.Vali
 	amountMatch := amountRegex.FindStringSubmatch(text)
 
 	// Extract Date
-	dateRegex := regexp.MustCompile(`Data[:\s-]+Hora[:\s]+(\d{4})-(\d{2})-(\d{2})`)
+	// Try format: "Data - Hora 06-10-2025 17:11:28" (DD-MM-YYYY)
+	dateRegex := regexp.MustCompile(`Data[:\s-]+Hora[:\s]+(\d{2})-(\d{2})-(\d{4})`)
 	dateMatch := dateRegex.FindStringSubmatch(text)
 	if dateMatch == nil {
+		// Try format: "Data - Hora 2025-10-06 17:11:28" (YYYY-MM-DD)
+		dateRegex = regexp.MustCompile(`Data[:\s-]+Hora[:\s]+(\d{4})-(\d{2})-(\d{2})`)
+		dateMatch = dateRegex.FindStringSubmatch(text)
+	}
+	if dateMatch == nil {
+		// Try format: "DD/MM/YYYY"
 		dateRegex = regexp.MustCompile(`(\d{2}/\d{2}/\d{4})`)
 		dateMatch = dateRegex.FindStringSubmatch(text)
 	}
@@ -93,9 +100,17 @@ func (v *MCXValidator) Validate(ctx context.Context, pdfPath string) models.Vali
 	// Parse date
 	var dateStr string
 	if len(dateMatch) >= 4 && dateMatch[1] != "" && dateMatch[2] != "" && dateMatch[3] != "" {
-		// Format: YYYY-MM-DD
-		dateStr = dateMatch[1] + "-" + dateMatch[2] + "-" + dateMatch[3]
+		// We have captured groups - determine if it's DD-MM-YYYY or YYYY-MM-DD
+		// Check if first group is 4 digits (year) or 2 digits (day)
+		if len(dateMatch[1]) == 4 {
+			// Format: YYYY-MM-DD (groups: year, month, day)
+			dateStr = dateMatch[1] + "-" + dateMatch[2] + "-" + dateMatch[3]
+		} else {
+			// Format: DD-MM-YYYY (groups: day, month, year)
+			dateStr = dateMatch[3] + "-" + dateMatch[2] + "-" + dateMatch[1]
+		}
 	} else {
+		// Single group match (like DD/MM/YYYY) - use ParseDate utility
 		parsedDate, err := utils.ParseDate(dateMatch[1])
 		if err != nil {
 			return models.NewErrorResult("mcx", "Failed to parse date: "+err.Error())

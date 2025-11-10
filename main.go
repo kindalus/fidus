@@ -13,13 +13,13 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
-	"proofs/models"
-	"proofs/telemetry"
-	"proofs/validators"
+	"fidus/models"
+	"fidus/telemetry"
+	"fidus/validators"
 )
 
 const (
-	serviceName    = "proofs"
+	serviceName    = "fidus"
 	serviceVersion = "1.0.0"
 )
 
@@ -198,11 +198,11 @@ func getDisplayName(method string) string {
 }
 
 func printUsage() {
-	fmt.Println("PDF Bank Transfer Validation Tool")
+	fmt.Println("Fidus - Bank Transfer Validation Tool")
 	fmt.Println()
 	fmt.Println("Usage:")
-	fmt.Println("  CLI mode:    proofs <pdf_file_path>")
-	fmt.Println("  Server mode: proofs --server [--port 8080]")
+	fmt.Println("  CLI mode:    fidus <pdf_file_path>")
+	fmt.Println("  Server mode: fidus --server [--port 8080]")
 	fmt.Println()
 	fmt.Println("Flags:")
 	fmt.Println("  --server     Run as HTTP microservice")
@@ -217,7 +217,7 @@ func printUsage() {
 	fmt.Println("  - MULTICAIXA Express (digital signature validation)")
 	fmt.Println()
 	fmt.Println("Examples:")
-	fmt.Println("  proofs document.pdf              # Validate a PDF file")
-	fmt.Println("  proofs --server                  # Start HTTP server on port 8080")
-	fmt.Println("  proofs --server --port 3000      # Start HTTP server on port 3000")
+	fmt.Println("  fidus document.pdf              # Validate a PDF file")
+	fmt.Println("  fidus --server                  # Start HTTP server on port 8080")
+	fmt.Println("  fidus --server --port 3000      # Start HTTP server on port 3000")
 }

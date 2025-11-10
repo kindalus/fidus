@@ -5,8 +5,8 @@ import (
 	"regexp"
 	"strings"
 
-	"proofs/models"
-	"proofs/utils"
+	"fidus/models"
+	"fidus/utils"
 )
 
 // BCGAValidator validates Banco Caixa Geral Angola documents (SWIFT BCGAAOLU)

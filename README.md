@@ -1,4 +1,4 @@
-# Proofs - Bank Transfer Validation System (Go)
+# Fidus - Bank Transfer Validation System (Go)
 
 A Go-based PDF validation system for Angolan bank transfer proof documents.
 
@@ -25,17 +25,60 @@ A Go-based PDF validation system for Angolan bank transfer proof documents.
 ### Prerequisites
 
 - Go 1.23 or higher
+- `pdftotext` (from poppler-utils) - Optional but required for SBA validator
+  - **macOS**: `brew install poppler`
+  - **Ubuntu/Debian**: `sudo apt-get install poppler-utils`
+  - **Alpine Linux**: `apk add poppler-utils`
 
-### Build
+### Quick Start with Makefile
+
+The project includes a Makefile for easy building and testing:
 
 ```bash
-cd proofs-go
+# Build the binary
+make build
+
+# Run tests
+make test
+
+# Run CLI with a PDF
+make run PDF=document.pdf
+
+# Start HTTP server on port 8080
+make server
+
+# Start HTTP server on custom port
+make server PORT=3000
+
+# Build for all platforms (Linux, Windows, macOS)
+make build-all
+
+# Check system dependencies
+make check-deps
+
+# See all available commands
+make help
+```
+
+### Manual Build
+
+```bash
+cd fidus
 go mod download
 go build -o proofs
 ```
 
 ### Cross-Compilation
 
+Using Makefile:
+```bash
+make build-linux      # Linux (amd64)
+make build-windows    # Windows (amd64)
+make build-macos      # macOS (Intel + Apple Silicon)
+make build-all        # All platforms
+```
+
+Using Go directly:
 ```bash
 # For Windows
 GOOS=windows GOARCH=amd64 go build -o proofs.exe
@@ -55,13 +98,13 @@ GOOS=darwin GOARCH=arm64 go build -o proofs
 ### CLI Mode
 
 ```bash
-./proofs <pdf_file_path>
+./fidus <pdf_file_path>
 ```
 
 **Example:**
 
 ```bash
-./proofs comprovativo_2025_02_21.pdf
+./fidus comprovativo_2025_02_21.pdf
 ```
 
 **Output:**
@@ -92,11 +135,33 @@ Start the HTTP server:
 
 ```bash
 # Start on default port 8080
-./proofs --server
+./fidus --server
 
 # Start on custom port
-./proofs --server --port 3000
+./fidus --server --port 3000
 ```
+
+#### Access Logging
+
+The server logs all HTTP requests to stdout in the following format:
+
+```
+[timestamp] method path status_code duration response_size
+```
+
+Example output:
+```
+2025/11/09 22:26:09 🚀 Starting PDF Validation Microservice on http://0.0.0.0:8888
+2025/11/09 22:26:09 📋 Endpoints:
+2025/11/09 22:26:09    GET  /health     - Health check
+2025/11/09 22:26:09    POST /validate   - Validate PDF (multipart/form-data)
+2025/11/09 22:26:09    GET  /           - API documentation
+[2025-11-09 22:26:15] GET /health 200 0ms 74b
+[2025-11-09 22:26:27] POST /validate 200 0ms 170b
+[2025-11-09 22:26:33] POST /validate 400 0ms 107b
+```
+
+This access log is **separate from OpenTelemetry telemetry data**, which is written to `telemetry.log`. The access log provides a quick overview of all requests, while telemetry provides detailed traces and metrics.
 
 ## HTTP API Documentation
 
@@ -242,15 +307,18 @@ axios.post('http://localhost:8080/validate', form, {
 ## Project Structure
 
 ```
-proofs-go/
+fidus/
 ├── main.go              # Entry point and CLI
 ├── server.go            # HTTP microservice
 ├── go.mod               # Go module definition
 ├── go.sum               # Dependencies checksums
+├── Makefile             # Build automation
 ├── Dockerfile           # Docker configuration
 ├── README.md            # This file
 ├── models/
 │   └── validation.go    # Data structures
+├── telemetry/
+│   └── telemetry.go    # OpenTelemetry setup (traces & metrics)
 ├── utils/
 │   ├── pdf.go          # PDF utilities
 │   ├── dates.go        # Date parsing
@@ -268,7 +336,7 @@ proofs-go/
 ## Validation Flow
 
 1. **BCI**: Validates mPDF producer, encryption, and "BCI" text
-2. **BCGA**: Validates Banco Caixa Geral Angola proofs by checking mPDF metadata, encryption, SWIFT code BCGAAOLU, and date matching
+2. **BCGA**: Validates Banco Caixa Geral Angola fidus by checking mPDF metadata, encryption, SWIFT code BCGAAOLU, and date matching
 3. **BIC**: Validates JasperReports/iText metadata
 4. **SBA**: Validates Lasernet metadata
 5. **MCX**: Validates MULTICAIXA Express documents
@@ -295,22 +363,32 @@ All validators return the same JSON structure:
 
 ## Dependencies
 
-- `github.com/ledongthuc/pdf` – PDF text extraction (text, metadata, encryption checks)
-- `go.opentelemetry.io/otel` (SDK + stdout exporters) – tracing and metrics
+### Go Libraries
+- `github.com/ledongthuc/pdf` – Primary PDF text extraction (fast, works with most PDFs)
+- `go.opentelemetry.io/otel` (SDK + stdout exporters) – Distributed tracing and metrics
 - `go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp` – HTTP server/client instrumentation
+
+### System Dependencies (Optional)
+- `pdftotext` (from poppler-utils) – Fallback PDF text extraction for Lasernet PDFs (SBA validator)
+  - **macOS**: `brew install poppler`
+  - **Ubuntu/Debian**: `sudo apt-get install poppler-utils`
+  - **Alpine Linux**: `apk add poppler-utils`
+
+**Note**: The application will work without `pdftotext`, but SBA (Standard Bank Angola) PDFs will fail validation. All other validators (BAI, BCI, BCGA, BIC, MCX) work without it.
 
 ## Observability
 
 OpenTelemetry is configured on startup for both CLI and HTTP modes:
 
-- **Exporters**: stdout trace & metric exporters (pretty-printed JSON). No collector required; forward logs if you want centralized storage later.
+- **Exporters**: JSON trace & metric exporters with **3-space indentation** for readability. No collector required; forward logs if you want centralized storage later.
 - **Tracing coverage**: every HTTP handler is wrapped with `otelhttp`, the validation pipeline emits spans per validator, and outbound BAI API calls use an instrumented HTTP client for dependency spans.
 - **Metrics** (emitted every 10s):
   - `proofs.http.requests` counter – total requests, tagged with method/route/status/success.
   - `proofs.validation.latency.seconds` histogram – end-to-end request latency.
   - `proofs.validation.duration.seconds` histogram – time spent inside the validation pipeline (CLI and HTTP).
+- **Log destination**: traces/metrics are appended as JSON to `telemetry.log` in the working directory. Override via `FIDUS_TELEMETRY_LOG=/path/to/file ./fidus …`.
 
-When running under Docker/systemd, these telemetry logs appear in the service stdout stream automatically.
+Inside Docker/systemd, make sure the chosen log path is writable and either bind-mount or tail the file (e.g., `/home/proofs/telemetry.log`) so your log shipper can pick it up.
 
 ## Performance
 
@@ -333,38 +411,41 @@ Users can just download and run the executable.
 
 ### Docker Deployment
 
-Create a `Dockerfile`:
+A `Dockerfile` is included with the project. It includes all runtime dependencies:
 
 ```dockerfile
 FROM golang:1.23-alpine AS builder
 WORKDIR /app
 COPY . .
 RUN go mod download
-RUN go build -o proofs
+RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o fidus .
 
 FROM alpine:latest
-RUN apk --no-cache add ca-certificates
-RUN addgroup -S proofs && adduser -S -G proofs proofs
+# Install ca-certificates (BAI) and poppler-utils (SBA)
+RUN apk --no-cache add ca-certificates poppler-utils
+RUN addgroup -S fidus && adduser -S -G fidus proofs
 WORKDIR /home/proofs
-COPY --from=builder /app/proofs ./proofs
-RUN chown proofs:proofs ./proofs
+COPY --from=builder /app/proofs ./fidus
+RUN chown proofs:proofs ./fidus
 USER proofs
 EXPOSE 8080
-CMD ["./proofs", "--server", "--port", "8080"]
+CMD ["./fidus", "--server", "--port", "8080"]
 ```
 
 Build and run:
 
 ```bash
-docker build -t proofs-validator .
-docker run -p 8080:8080 proofs-validator
+docker build -t fidus-validator .
+docker run -p 8080:8080 fidus-validator
 ```
+
+**Note**: The Docker image includes `poppler-utils` for SBA validator support.
 
 ### Production Deployment
 
 **Using systemd (Linux):**
 
-Create `/etc/systemd/system/proofs-validator.service`:
+Create `/etc/systemd/system/fidus-validator.service`:
 
 ```ini
 [Unit]
@@ -386,9 +467,9 @@ WantedBy=multi-user.target
 Enable and start:
 
 ```bash
-sudo systemctl enable proofs-validator
-sudo systemctl start proofs-validator
-sudo systemctl status proofs-validator
+sudo systemctl enable fidus-validator
+sudo systemctl start fidus-validator
+sudo systemctl status fidus-validator
 ```
 
 **Behind Nginx (reverse proxy):**
@@ -433,14 +514,20 @@ Same as the Python version of this project.
 - ⚠️ More verbose error handling
 - ⚠️ Requires compilation step
 
-## Known Limitations
+## PDF Text Extraction
 
-### SBA (Standard Bank Angola) PDFs
-The current Go implementation has a limitation with SBA PDFs created by Lasernet PDF Engine. The `github.com/ledongthuc/pdf` library cannot extract text from these specific PDFs (returns empty text).
+The application uses a **two-tier extraction strategy**:
 
-**Workaround options:**
-1. Use the Python version for SBA PDFs
-2. Pre-process SBA PDFs with a tool like `pdftotext`
-3. Future: Add pdfcpu or another library for text extraction fallback
+1. **Primary**: `github.com/ledongthuc/pdf` - Fast, pure Go library (works with most PDFs)
+2. **Fallback**: `pdftotext` command - Handles complex PDFs like Lasernet (SBA validator)
 
-This affects only SBA validator. All other validators (BAI, BCI, BCGA, BIC, MCX) work correctly.
+If the primary library returns empty text, the system automatically falls back to `pdftotext`. This ensures compatibility with all supported banks:
+
+| Bank | Primary Works | Needs Fallback |
+|------|---------------|----------------|
+| BAI  | ✅ | No |
+| BCI  | ✅ | No |
+| BCGA | ✅ | No |
+| BIC  | ✅ | No |
+| MCX  | ✅ | No |
+| SBA  | ❌ | **Yes** (Lasernet PDFs) |

@@ -5,8 +5,8 @@ import (
 	"regexp"
 	"strings"
 
-	"proofs/models"
-	"proofs/utils"
+	"fidus/models"
+	"fidus/utils"
 )
 
 // SBAValidator validates Standard Bank Angola documents
@@ -82,9 +82,14 @@ func (v *SBAValidator) Validate(ctx context.Context, pdfPath string) models.Vali
 		dateMatch = dateRegex.FindStringSubmatch(text)
 	}
 
-	// Extract Reference (first line usually)
-	refRegex := regexp.MustCompile(`^([A-Z]{2}\d+[A-Z]+)`)
+	// Extract Operation Number (after "Referência do Movimento")
+	refRegex := regexp.MustCompile(`Referência\s+do\s+Movimento[:\s]+(\S+)`)
 	refMatch := refRegex.FindStringSubmatch(text)
+	if refMatch == nil {
+		// Try alternative pattern without accents
+		refRegex = regexp.MustCompile(`Referencia\s+do\s+Movimento[:\s]+(\S+)`)
+		refMatch = refRegex.FindStringSubmatch(text)
+	}
 
 	// Validate required fields
 	if ibanMatch == nil || amountMatch == nil || dateMatch == nil {

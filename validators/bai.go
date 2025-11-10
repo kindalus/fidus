@@ -14,8 +14,8 @@ import (
 
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
-	"proofs/models"
-	"proofs/utils"
+	"fidus/models"
+	"fidus/utils"
 )
 
 // BAIValidator validates Banco BAI documents via API

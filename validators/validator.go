@@ -3,7 +3,7 @@ package validators
 import (
 	"context"
 
-	"proofs/models"
+	"fidus/models"
 )
 
 // Validator is the interface that all bank validators must implement

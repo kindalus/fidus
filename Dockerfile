@@ -10,28 +10,30 @@ RUN go mod download
 COPY . .
 
 # Build the binary
-RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o proofs .
+RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o fidus .
 
 # Final stage
 FROM alpine:latest
 
-# Install ca-certificates for HTTPS requests (needed for BAI validator)
-RUN apk --no-cache add ca-certificates
+# Install runtime dependencies:
+# - ca-certificates: for HTTPS requests (needed for BAI validator)
+# - poppler-utils: for pdftotext (needed for SBA validator fallback)
+RUN apk --no-cache add ca-certificates poppler-utils
 
 # Create non-root user and group
-RUN addgroup -S proofs && adduser -S -G proofs proofs
+RUN addgroup -S fidus && adduser -S -G fidus fidus
 
-WORKDIR /home/proofs
+WORKDIR /home/fidus
 
 # Copy the binary from builder and set ownership
-COPY --from=builder /app/proofs ./proofs
-RUN chown proofs:proofs ./proofs
+COPY --from=builder /app/fidus ./fidus
+RUN chown fidus:fidus ./fidus
 
 # Switch to non-root user
-USER proofs
+USER fidus
 
 # Expose default port
 EXPOSE 8080
 
 # Run the server
-CMD ["./proofs", "--server", "--port", "8080"]
+CMD ["./fidus", "--server", "--port", "8080"]

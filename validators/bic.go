@@ -5,8 +5,8 @@ import (
 	"regexp"
 	"strings"
 
-	"proofs/models"
-	"proofs/utils"
+	"fidus/models"
+	"fidus/utils"
 )
 
 // BICValidator validates Banco BIC documents

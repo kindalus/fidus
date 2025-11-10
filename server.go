@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -13,9 +14,27 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
-	"proofs/models"
-	"proofs/telemetry"
+	"fidus/models"
+	"fidus/telemetry"
 )
+
+// responseWriter wraps http.ResponseWriter to capture status code
+type responseWriter struct {
+	http.ResponseWriter
+	statusCode int
+	written    int64
+}
+
+func (rw *responseWriter) WriteHeader(statusCode int) {
+	rw.statusCode = statusCode
+	rw.ResponseWriter.WriteHeader(statusCode)
+}
+
+func (rw *responseWriter) Write(b []byte) (int, error) {
+	n, err := rw.ResponseWriter.Write(b)
+	rw.written += int64(n)
+	return n, err
+}
 
 // ValidationResponse is the JSON response structure
 type ValidationResponse struct {
@@ -31,11 +50,43 @@ type HealthResponse struct {
 	Version string `json:"version"`
 }
 
+// loggingMiddleware logs HTTP requests to stdout
+func loggingMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+
+		// Wrap response writer to capture status code
+		rw := &responseWriter{
+			ResponseWriter: w,
+			statusCode:     http.StatusOK, // default status
+			written:        0,
+		}
+
+		// Call the next handler
+		next.ServeHTTP(rw, r)
+
+		// Log request details to stdout
+		duration := time.Since(start)
+		timestamp := start.Format("2006-01-02 15:04:05")
+
+		// Format: [timestamp] method path status duration bytes
+		fmt.Printf("[%s] %s %s %d %dms %db\n",
+			timestamp,
+			r.Method,
+			r.URL.Path,
+			rw.statusCode,
+			duration.Milliseconds(),
+			rw.written,
+		)
+	})
+}
+
 // StartServer starts the HTTP server
 func StartServer(port string) {
-	http.Handle("/health", telemetry.HTTPHandler("health", http.HandlerFunc(healthHandler)))
-	http.Handle("/validate", telemetry.HTTPHandler("validate", http.HandlerFunc(validateHandler)))
-	http.Handle("/", telemetry.HTTPHandler("root", http.HandlerFunc(rootHandler)))
+	// Wrap handlers with both telemetry and logging middleware
+	http.Handle("/health", loggingMiddleware(telemetry.HTTPHandler("health", http.HandlerFunc(healthHandler))))
+	http.Handle("/validate", loggingMiddleware(telemetry.HTTPHandler("validate", http.HandlerFunc(validateHandler))))
+	http.Handle("/", loggingMiddleware(telemetry.HTTPHandler("root", http.HandlerFunc(rootHandler))))
 
 	addr := ":" + port
 	log.Printf("🚀 Starting PDF Validation Microservice on http://0.0.0.0%s\n", addr)

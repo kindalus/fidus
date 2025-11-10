@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"os/exec"
+	"strings"
 
 	"github.com/ledongthuc/pdf"
 )
@@ -61,9 +63,26 @@ func ExtractText(pdfPath string) (string, error) {
 		defer os.Remove(cleanPath)
 	}
 
-	f, r, err := pdf.Open(cleanPath)
+	// Try primary library (ledongthuc/pdf)
+	text, err := extractTextPrimary(cleanPath)
+	if err == nil && len(strings.TrimSpace(text)) > 0 {
+		return text, nil
+	}
+
+	// Fallback to pdfcpu if primary fails or returns empty text
+	text, err = extractTextFallback(cleanPath)
 	if err != nil {
-		return "", fmt.Errorf("failed to open PDF: %w", err)
+		return "", fmt.Errorf("both PDF extraction methods failed: %w", err)
+	}
+
+	return text, nil
+}
+
+// extractTextPrimary uses ledongthuc/pdf (fast, but doesn't work with all PDFs)
+func extractTextPrimary(pdfPath string) (string, error) {
+	f, r, err := pdf.Open(pdfPath)
+	if err != nil {
+		return "", err
 	}
 	defer f.Close()
 
@@ -90,6 +109,23 @@ func ExtractText(pdfPath string) (string, error) {
 	}
 
 	return text, nil
+}
+
+// extractTextFallback uses pdftotext command-line tool (handles Lasernet PDFs)
+func extractTextFallback(pdfPath string) (string, error) {
+	// Try pdftotext command (from poppler-utils)
+	cmd := exec.Command("pdftotext", "-layout", pdfPath, "-")
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+
+	err := cmd.Run()
+	if err != nil {
+		// pdftotext not available or failed
+		return "", fmt.Errorf("pdftotext extraction failed (install poppler-utils): %w - %s", err, stderr.String())
+	}
+
+	return stdout.String(), nil
 }
 
 // IsEncrypted checks if a PDF file is encrypted
