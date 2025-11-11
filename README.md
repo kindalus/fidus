@@ -411,35 +411,70 @@ Users can just download and run the executable.
 
 ### Docker Deployment
 
-A `Dockerfile` is included with the project. It includes all runtime dependencies:
+#### Local Development
 
-```dockerfile
-FROM golang:1.23-alpine AS builder
-WORKDIR /app
-COPY . .
-RUN go mod download
-RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o fidus .
-
-FROM alpine:latest
-# Install ca-certificates (BAI) and poppler-utils (SBA)
-RUN apk --no-cache add ca-certificates poppler-utils
-RUN addgroup -S fidus && adduser -S -G fidus proofs
-WORKDIR /home/proofs
-COPY --from=builder /app/proofs ./fidus
-RUN chown proofs:proofs ./fidus
-USER proofs
-EXPOSE 8080
-CMD ["./fidus", "--server", "--port", "8080"]
-```
-
-Build and run:
+Build and run locally:
 
 ```bash
-docker build -t fidus-validator .
-docker run -p 8080:8080 fidus-validator
+# Build for local testing
+make docker-build
+
+# Run container
+make docker-run
+# or
+docker run -p 8080:8080 fidus:latest
 ```
 
-**Note**: The Docker image includes `poppler-utils` for SBA validator support.
+#### Production Docker Registry
+
+The project is configured to push to Docker Hub at `zafircoao/fidus`.
+
+**Prerequisites:**
+- Docker Hub account
+- Login to Docker Hub: `docker login` (required for pushing images)
+
+**Versioning:**
+
+The Docker image version is automatically determined from git tags:
+```bash
+# Check current version
+git describe --tags --abbrev=0
+
+# Create a new release version
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+If no git tag exists, the version defaults to `latest`.
+
+**Build and push to registry:**
+
+```bash
+# Login to Docker Hub first
+docker login
+
+# Complete release (build + push)
+make docker-release
+
+# Or step by step:
+make docker-build-prod     # Build with version tags
+make docker-push          # Push to registry
+```
+
+**Note:** The `docker-push` and `docker-release` commands will fail if you are not logged in to Docker Hub.
+
+This creates two tags:
+- `zafircoao/fidus:<git-tag>` (e.g., `v1.0.0` - version from git tag)
+- `zafircoao/fidus:latest` (latest tag)
+
+**Pull and run from registry:**
+
+```bash
+docker pull zafircoao/fidus:v1.0.0
+docker run -p 8080:8080 zafircoao/fidus:v1.0.0
+```
+
+**Note**: The Docker image includes all runtime dependencies (ca-certificates for BAI, poppler-utils for SBA).
 
 ### Production Deployment
 
@@ -495,6 +530,57 @@ server {
     }
 }
 ```
+
+### Kubernetes Deployment
+
+Kubernetes manifests are provided in the `k8s/` directory for **internal cluster use only** (ClusterIP service).
+
+The deployment is configured for the `vetify` namespace.
+
+**Quick deployment:**
+
+```bash
+# Create namespace (if not exists)
+kubectl create namespace vetify
+
+# Deploy application (deployment + service)
+kubectl apply -f k8s/deployment.yaml
+
+# Verify deployment
+kubectl get pods -n vetify -l app=fidus
+kubectl get svc -n vetify fidus
+
+# Access within cluster at:
+# http://fidus.vetify.svc.cluster.local:8080
+
+# Port-forward for local testing
+kubectl port-forward -n vetify service/fidus 8080:8080
+
+# Test
+curl http://localhost:8080/health
+```
+
+**Configuration:**
+
+The deployment includes:
+- **Namespace**: `vetify`
+- **3 replicas** for high availability
+- **Image**: `zafircoao/fidus:latest` (port 8080)
+- **Health checks** (liveness & readiness probes)
+- **Resource limits**: 128Mi-512Mi memory, 100m-500m CPU
+- **Telemetry logs**: Mounted to `/var/log/fidus/`
+
+**Scaling:**
+
+```bash
+# Scale to 5 replicas
+kubectl scale deployment fidus -n vetify --replicas=5
+
+# Check status
+kubectl get pods -n vetify -l app=fidus
+```
+
+For detailed Kubernetes deployment instructions, see [`k8s/README.md`](k8s/README.md).
 
 ## License
 
