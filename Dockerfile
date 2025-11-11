@@ -18,7 +18,13 @@ FROM alpine:latest
 # Install runtime dependencies:
 # - ca-certificates: for HTTPS requests (needed for BAI validator)
 # - poppler-utils: for pdftotext (needed for SBA validator fallback)
-RUN apk --no-cache add ca-certificates poppler-utils
+# - tzdata: for timezone support
+RUN apk --no-cache add ca-certificates poppler-utils tzdata
+
+# Set timezone to Africa/Luanda
+ENV TZ=Africa/Luanda
+RUN ln -sf /usr/share/zoneinfo/Africa/Luanda /etc/localtime && \
+    echo "Africa/Luanda" > /etc/timezone
 
 # Create non-root user and group
 RUN addgroup -S fidus && adduser -S -G fidus fidus
